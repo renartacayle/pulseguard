@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build-release:
-    name: Build Linux Release Artifacts
+    name: Build Linux Release Artifacts (${{ matrix.goarch }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -33,14 +33,28 @@ jobs:
         run: |
           TAG_NAME="${GITHUB_REF#refs/tags/}"
           ARCHIVE="pulseguard-tui-${TAG_NAME}-${{ matrix.goos }}-${{ matrix.goarch }}"
-          mkdir -p build/
+          mkdir -p build/ ../release-assets
           go build -ldflags "-s -w -X main.version=${TAG_NAME}" -o build/pulseguard-tui .
-          tar -czvf "../${ARCHIVE}.tar.gz" -C build pulseguard-tui
-          sha256sum "../${ARCHIVE}.tar.gz" > "../${ARCHIVE}.tar.gz.sha256"
+          tar -czvf "../release-assets/${ARCHIVE}.tar.gz" -C build pulseguard-tui
+          (cd ../release-assets && sha256sum "${ARCHIVE}.tar.gz" > "${ARCHIVE}.tar.gz.sha256")
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulseguard-tui-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: release-assets/*
+
+  publish:
+    name: Publish GitHub Release
+    needs: build-release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Built Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-release
+          merge-multiple: true
       - name: Publish Release Assets
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            pulseguard-tui-*.tar.gz
-            pulseguard-tui-*.tar.gz.sha256
+          files: dist-release/*
           generate_release_notes: true
