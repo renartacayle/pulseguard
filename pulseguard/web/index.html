@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PULSEGUARD // Linux Power &amp; Crash Forensics</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="scanline-overlay" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand-cluster">
+      <div class="brand-mark" aria-hidden="true">PG</div>
+      <div class="brand-meta">
+        <div class="brand-title">PULSEGUARD <span class="muted">// REV 0.1</span></div>
+        <div class="brand-sub" id="host-meta">INITIALIZING TELEMETRY BUS...</div>
+      </div>
+    </div>
+
+    <nav class="tab-bar" role="tablist" aria-label="Workspace Views">
+      <button class="tab-btn active" data-tab="live" role="tab" aria-selected="true">[01] LIVE OSCILLOSCOPE</button>
+      <button class="tab-btn" data-tab="forensics" role="tab" aria-selected="false">[02] CRASH FORENSICS</button>
+      <button class="tab-btn" data-tab="doctor" role="tab" aria-selected="false">[03] RAILS &amp; DOCTOR</button>
+    </nav>
+
+    <div class="status-cluster">
+      <div class="status-pill" id="stream-pill">
+        <span class="pulse-dot" id="stream-dot"></span>
+        <span id="stream-label">CONNECTING</span>
+      </div>
+      <div class="badge-mono" id="boot-pill">BOOT: ----</div>
+      <div class="badge-mono" id="turbo-pill">TURBO: --</div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <!-- TAB 1: LIVE OSCILLOSCOPE -->
+    <section id="tab-live" class="tab-panel active">
+      <div class="kpi-strip">
+        <article class="kpi-cell accent-cyan">
+          <div class="kpi-head">COMBINED POWER <span class="unit">W</span></div>
+          <div class="kpi-val" id="live-total-w">--</div>
+          <div class="kpi-sub" id="live-power-split">CPU -- W + GPU -- W</div>
+        </article>
+        <article class="kpi-cell">
+          <div class="kpi-head">CPU PACKAGE <span class="unit">W / MHz</span></div>
+          <div class="kpi-val" id="live-cpu-w">--</div>
+          <div class="kpi-sub" id="live-cpu-meta">UTIL --% · -- MHz</div>
+        </article>
+        <article class="kpi-cell">
+          <div class="kpi-head">GPU LOAD &amp; POWER <span class="unit">W / %</span></div>
+          <div class="kpi-val" id="live-gpu-w">--</div>
+          <div class="kpi-sub" id="live-gpu-meta">BUSY --% · VDD -- mV</div>
+        </article>
+        <article class="kpi-cell">
+          <div class="kpi-head">CPU THERMAL <span class="unit">°C</span></div>
+          <div class="kpi-val" id="live-cpu-c">--</div>
+          <div class="kpi-sub" id="live-cpu-core-c">MAX CORE -- °C</div>
+        </article>
+        <article class="kpi-cell">
+          <div class="kpi-head">GPU THERMAL <span class="unit">°C</span></div>
+          <div class="kpi-val" id="live-gpu-c">--</div>
+          <div class="kpi-sub" id="live-gpu-junc">JUNC -- °C · FAN -- RPM</div>
+        </article>
+        <article class="kpi-cell">
+          <div class="kpi-head">SYSTEM SUMMARY <span class="unit">BOOTS</span></div>
+          <div class="kpi-val" id="overview-crash-count">--</div>
+          <div class="kpi-sub" id="overview-samples">-- SAMPLES RECORDED</div>
+        </article>
+      </div>
+
+      <div class="live-grid">
+        <section class="panel chart-panel">
+          <div class="panel-header">
+            <div>
+              <span class="panel-tag">[ OSCILLOSCOPE // 120s ROLLING ]</span>
+              <span class="panel-note" id="live-timestamp">--</span>
+            </div>
+            <div class="panel-controls">
+              <div class="toggle-group" id="live-series-toggles">
+                <button class="chip active" data-series="total_pkg_gpu_w">TOTAL W</button>
+                <button class="chip active" data-series="cpu_pkg_w">CPU W</button>
+                <button class="chip active" data-series="gpu_w">GPU W</button>
+                <button class="chip active" data-series="cpu_pkg_c">CPU °C</button>
+                <button class="chip active" data-series="gpu_edge_c">GPU °C</button>
+              </div>
+              <button class="btn-outline" id="btn-pause-stream">PAUSE</button>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="live-canvas"></canvas>
+            <div class="chart-tooltip" id="live-tooltip" hidden></div>
+          </div>
+          <div class="panel-footer" id="live-legend-bar">
+            <span>SOURCE: <strong id="live-source">--</strong></span>
+            <span>UPTIME: <strong id="live-uptime">--</strong></span>
+            <span>LOAD 1M: <strong id="live-load">--</strong></span>
+            <span>GPU SCLK/MCLK: <strong id="live-clocks">--</strong></span>
+          </div>
+        </section>
+
+        <aside class="panel rails-panel">
+          <div class="panel-header">
+            <span class="panel-tag">[ SUPER I/O MOBO RAILS ]</span>
+            <span class="panel-note">LIVE mV</span>
+          </div>
+          <div class="rail-list" id="live-rails-list">
+            <div class="empty-note">Waiting for Super I/O voltage telemetry...</div>
+          </div>
+          <div class="panel-header sub-header">
+            <span class="panel-tag">[ LATEST CRASH SNAPSHOT ]</span>
+          </div>
+          <div class="quick-incident" id="quick-incident-box">
+            <div class="empty-note">Scanning boot history...</div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: CRASH FORENSICS -->
+    <section id="tab-forensics" class="tab-panel">
+      <div class="forensics-layout">
+        <aside class="panel sessions-sidebar">
+          <div class="panel-header">
+            <span class="panel-tag">[ BOOT SESSIONS ]</span>
+            <button class="btn-outline btn-xs" id="btn-refresh-sessions">REFRESH</button>
+          </div>
+          <div class="filter-bar" id="session-filter-bar">
+            <button class="chip active" data-filter="ALL">ALL</button>
+            <button class="chip" data-filter="CRASH">CRASHES</button>
+            <button class="chip" data-filter="CLEAN">CLEAN</button>
+          </div>
+          <div class="session-list" id="session-list">
+            <div class="empty-note">Loading boot sessions...</div>
+          </div>
+        </aside>
+
+        <div class="forensics-main">
+          <section class="panel verdict-panel" id="verdict-panel">
+            <div class="verdict-top">
+              <div>
+                <div class="verdict-kicker" id="forensic-boot-title">SELECT A BOOT SESSION</div>
+                <h2 class="verdict-title" id="forensic-verdict-summary">Choose any recorded boot on the left to inspect pre-crash telemetry and journal logs.</h2>
+              </div>
+              <div class="verdict-actions">
+                <a class="btn-outline" id="btn-export-md" href="#" download>EXPORT .MD</a>
+                <a class="btn-outline" id="btn-export-json" href="#" download>EXPORT .JSON</a>
+              </div>
+            </div>
+            <div class="anomaly-strip" id="forensic-anomalies"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <div class="panel-controls">
+                <span class="panel-tag">[ BLACKBOX TIMELINE ]</span>
+                <div class="toggle-group" id="forensic-window-group">
+                  <button class="chip active" data-window="precrash">PRE-CRASH T-180s</button>
+                  <button class="chip" data-window="recent">LAST 600s</button>
+                  <button class="chip" data-window="full">FULL SESSION</button>
+                </div>
+              </div>
+              <div class="toggle-group" id="forensic-mode-group">
+                <button class="chip active" data-mode="power_thermal">POWER &amp; THERMAL</button>
+                <button class="chip" data-mode="rails">MOBO RAILS (mV)</button>
+                <button class="chip" data-mode="clocks">CLOCKS &amp; GPU VDD</button>
+              </div>
+            </div>
+            <div class="chart-wrap chart-wrap-tall">
+              <canvas id="forensic-canvas"></canvas>
+              <div class="chart-tooltip" id="forensic-tooltip" hidden></div>
+            </div>
+            <div class="session-stats-grid" id="forensic-stats-grid"></div>
+          </section>
+
+          <div class="forensics-bottom-grid">
+            <section class="panel">
+              <div class="panel-header">
+                <span class="panel-tag">[ FINAL 30s BLACKBOX FRAMES ]</span>
+                <span class="panel-note">T-30s → T-0s</span>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>TIMESTAMP</th>
+                      <th>CPU%</th>
+                      <th>CPU W</th>
+                      <th>CPU °C</th>
+                      <th>GPU W</th>
+                      <th>GPU °C</th>
+                      <th>VDD mV</th>
+                      <th>TURBO</th>
+                      <th>MOBO RAILS</th>
+                    </tr>
+                  </thead>
+                  <tbody id="precrash-tbody"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-header">
+                <span class="panel-tag">[ SYSTEMD JOURNAL TAIL &amp; KERNEL ERRORS ]</span>
+                <span class="panel-note" id="journal-boot-label">journalctl -b</span>
+              </div>
+              <div class="journal-box" id="journal-box">
+                <div class="empty-note">No journal lines loaded.</div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: RAILS & SYSTEM DOCTOR -->
+    <section id="tab-doctor" class="tab-panel">
+      <div class="doctor-grid">
+        <section class="panel">
+          <div class="panel-header">
+            <span class="panel-tag">[ SYSTEM GUARDS &amp; SENSOR HEALTH ]</span>
+            <button class="btn-outline btn-xs" id="btn-refresh-doctor">RE-CHECK</button>
+          </div>
+          <div class="doctor-list" id="doctor-list"></div>
+          <div class="cli-hints">
+            <div class="panel-tag">[ QUICK LINUX CLI COMMANDS ]</div>
+            <pre class="code-strip">pulseguard tui                      # Launch native Go Bubbletea terminal UI
+pulseguard report --latest-crash    # Print Markdown crash forensics report
+pulseguard guard --apply            # Install optional VRM / Turbo / RAPL guard</pre>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <span class="panel-tag">[ SESSION VOLTAGE RAIL STABILITY MATRIX ]</span>
+            <span class="panel-note" id="doctor-session-label">ACTIVE BOOT</span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>RAIL</th>
+                  <th>MIN (mV)</th>
+                  <th>AVG (mV)</th>
+                  <th>MAX (mV)</th>
+                  <th>LAST (mV)</th>
+                  <th>SPREAD %</th>
+                  <th>SAMPLES</th>
+                </tr>
+              </thead>
+              <tbody id="rail-matrix-tbody"></tbody>
+            </table>
+          </div>
+          <div class="panel-footer" id="doctor-log-paths"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

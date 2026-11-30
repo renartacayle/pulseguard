@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+.venv/
+
+# Go / Binaries
+pulseguard-tui
+tui/pulseguard-tui
+
+# Local logs / OS
+*.csv
+*.csv.1
+*.log
+.DS_Store

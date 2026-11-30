@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  python-tests:
+    name: Python Core & API Tests
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Compile Check
+        run: python3 -m compileall -q pulseguard tests
+      - name: Run Unit & API Tests
+        run: python3 -m unittest discover -s tests -v
+
+  go-tui:
+    name: Go TUI Vet, Test & Cross-Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache-dependency-path: tui/go.sum
+      - name: Go Vet
+        working-directory: tui
+        run: go vet ./...
+      - name: Go Test (Race)
+        working-directory: tui
+        run: go test -v -race ./...
+      - name: Cross-Compile Linux amd64 & arm64
+        working-directory: tui
+        run: |
+          mkdir -p ../dist
+          GOOS=linux GOARCH=amd64 go build -ldflags "-s -w" -o ../dist/pulseguard-tui-linux-amd64 .
+          GOOS=linux GOARCH=arm64 go build -ldflags "-s -w" -o ../dist/pulseguard-tui-linux-arm64 .

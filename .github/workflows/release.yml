@@ -1,0 +1,46 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    name: Build Linux Release Artifacts
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache-dependency-path: tui/go.sum
+      - name: Build TUI Archive
+        working-directory: tui
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          TAG_NAME="${GITHUB_REF#refs/tags/}"
+          ARCHIVE="pulseguard-tui-${TAG_NAME}-${{ matrix.goos }}-${{ matrix.goarch }}"
+          mkdir -p build/
+          go build -ldflags "-s -w -X main.version=${TAG_NAME}" -o build/pulseguard-tui .
+          tar -czvf "../${ARCHIVE}.tar.gz" -C build pulseguard-tui
+          sha256sum "../${ARCHIVE}.tar.gz" > "../${ARCHIVE}.tar.gz.sha256"
+      - name: Publish Release Assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            pulseguard-tui-*.tar.gz
+            pulseguard-tui-*.tar.gz.sha256
+          generate_release_notes: true
